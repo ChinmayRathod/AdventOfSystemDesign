@@ -17,6 +17,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.design.shortenurl.model.Link;
 import com.design.shortenurl.service.ClickCounter;
 import com.design.shortenurl.service.LinkService;
+import com.design.shortenurl.repository.LinkRepository;
 
 @RestController
 public class LinkController {
@@ -34,10 +35,17 @@ public class LinkController {
 
     @PostMapping("/links")
     public ResponseEntity<CreateLinkResponse> create(@RequestBody CreateLinkRequest request) {
-        Link link = links.create(request.destination(), request.redirectStatus() == null ? 302 : request.redirectStatus());
+        LinkService.CreateResult result = links.create(request.destination(), request.redirectStatus() == null ? 302 : request.redirectStatus());
+        Link link = result.link();
         String shortUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .pathSegment(link.code()).toUriString();
-        return ResponseEntity.status(HttpStatus.CREATED).body(new CreateLinkResponse(link.code(), shortUrl));
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(new CreateLinkResponse(link.code(), shortUrl));
+    }
+
+    @GetMapping("/analytics/summary")
+    public LinkRepository.ClickSummary summary() {
+        return links.clickSummary();
     }
 
     @GetMapping("/links/{code}/stats")

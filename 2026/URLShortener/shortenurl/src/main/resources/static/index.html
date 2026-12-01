@@ -11,6 +11,9 @@
     input, select, button { font: inherit; padding: .7rem; }
     button { background: #164e8a; color: white; border: 0; cursor: pointer; }
     a { overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .7rem .3rem; border-bottom: 1px solid #d6dde5; text-align: left; }
+    th:last-child, td:last-child { text-align: right; }
   </style>
 </head>
 <body>
@@ -25,8 +28,15 @@
   <p id="message" role="status"></p>
   <section id="result" hidden>
     <a id="short-url" target="_blank" rel="noopener"></a>
-    <div>Saved clicks: <span id="click-count">0</span></div>
-    <button id="refresh" type="button">Refresh count</button>
+    <div>Link clicks: <span id="click-count">0</span></div>
+  </section>
+  <section aria-labelledby="popular-heading">
+    <h2 id="popular-heading">Most visited websites</h2>
+    <div>Total redirects: <strong id="total-redirects">0</strong></div>
+    <table>
+      <thead><tr><th>Website</th><th>Clicks</th></tr></thead>
+      <tbody id="popular-websites"></tbody>
+    </table>
   </section>
   <script>
     const form = document.querySelector("#create-form");
@@ -55,19 +65,39 @@
       link.href = data.shortUrl;
       link.textContent = data.shortUrl;
       result.hidden = false;
-      await refreshCount();
+      await updateCounts();
     });
 
-    async function refreshCount() {
-      const response = await fetch("/links/" + encodeURIComponent(code) + "/stats");
-      if (!response.ok) {
-        message.textContent = "Could not load count";
-        return;
+    async function updateCounts() {
+      try {
+        const summaryResponse = await fetch("/analytics/summary", { cache: "no-store" });
+        if (!summaryResponse.ok) throw new Error();
+        const summary = await summaryResponse.json();
+        document.querySelector("#total-redirects").textContent = summary.totalRedirects;
+        const rows = document.querySelector("#popular-websites");
+        rows.replaceChildren();
+        for (const website of summary.topDestinations) {
+          const row = document.createElement("tr");
+          const name = document.createElement("td");
+          const count = document.createElement("td");
+          name.textContent = website.destination;
+          count.textContent = website.clickCount;
+          row.append(name, count);
+          rows.append(row);
+        }
+        if (code) {
+          const response = await fetch("/links/" + encodeURIComponent(code) + "/stats", { cache: "no-store" });
+          if (!response.ok) throw new Error();
+          document.querySelector("#click-count").textContent = (await response.json()).clickCount;
+        }
+        message.textContent = "";
+      } catch {
+        message.textContent = "Counts are temporarily unavailable";
       }
-      document.querySelector("#click-count").textContent = (await response.json()).clickCount;
     }
 
-    document.querySelector("#refresh").addEventListener("click", refreshCount);
+    updateCounts();
+    setInterval(updateCounts, 2000);
   </script>
 </body>
 </html>

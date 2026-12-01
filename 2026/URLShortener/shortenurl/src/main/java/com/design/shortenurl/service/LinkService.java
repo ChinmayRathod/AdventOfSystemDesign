@@ -4,12 +4,14 @@ import java.net.URI;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DuplicateKeyException;
 
 import com.design.shortenurl.model.Link;
 import com.design.shortenurl.repository.LinkRepository;
 
 @Service
 public class LinkService {
+    public record CreateResult(Link link, boolean created) {}
     private static final String ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private final LinkRepository repository;
     private final SnowflakeIdGenerator idGenerator;
@@ -19,7 +21,7 @@ public class LinkService {
         this.idGenerator = idGenerator;
     }
 
-    public Link create(String destination, int redirectStatus) {
+    public CreateResult create(String destination, int redirectStatus) {
         URI uri;
         try {
             uri = URI.create(destination);
@@ -31,14 +33,28 @@ public class LinkService {
                 || (redirectStatus != 301 && redirectStatus != 302)) {
             throw new IllegalArgumentException("Use an HTTP(S) URL and redirect status 301 or 302");
         }
+        Optional<Link> existing = repository.findByDestinationAndStatus(destination, redirectStatus);
+        if (existing.isPresent()) {
+            return new CreateResult(existing.get(), false);
+        }
         long id = idGenerator.nextId();
         Link link = new Link(id, encode(id), destination, redirectStatus, 0);
-        repository.insert(link);
-        return link;
+        try {
+            repository.insert(link);
+            return new CreateResult(link, true);
+        } catch (DuplicateKeyException error) {
+            return repository.findByDestinationAndStatus(destination, redirectStatus)
+                    .map(saved -> new CreateResult(saved, false))
+                    .orElseThrow(() -> error);
+        }
     }
 
     public Optional<Link> find(String code) {
         return repository.findByCode(code);
+    }
+
+    public LinkRepository.ClickSummary clickSummary() {
+        return repository.clickSummary();
     }
 
     private String encode(long number) {

@@ -6,8 +6,8 @@ The entry point is `src/main/java/com/design/shortenurl/ShortenurlApplication.ja
 
 ## Proposed design
 
-`POST /links` accepts the destination and redirect type. The single local worker generates an ID and inserts a unique code, destination, and status before returning the short URL. The schema has a uniqueness constraint. Migrations are recorded in `schema_migrations`.
+`POST /links` accepts the destination and redirect type. `LinkService` first looks up an exact destination and redirect-status match. It returns HTTP 200 with the saved code for a match and HTTP 201 for a new mapping. A unique database index on destination and redirect status protects concurrent creation. A conflicting insert re-reads the saved mapping. Migration 003 combines counts on the oldest matching link and removes later duplicates. Migration 004 adds the unique index. Migrations are recorded in `schema_migrations`.
 
 ## Verification
 
-The Gradle test suite passed on 2026-12-02, including application startup and migration execution. A live POST created code `1QKoOEN3Q`; its mapping remained available after an app restart. A malformed JSON request returned 400. Semantic invalid destination input remains to be checked.
+The Gradle test suite and focused link-reuse test passed on 2026-12-02. The focused test verifies code reuse, preserved click count, and a distinct code for 301 versus 302. A live repeated POST returned the saved code `1QKoOEN3Q`. Migration 003 removes later duplicate rows, so their old short codes cease to resolve. This needs a product decision if any of those codes were shared.

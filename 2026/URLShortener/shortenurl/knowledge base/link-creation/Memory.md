@@ -10,6 +10,8 @@ A local user can shorten an HTTP(S) URL and keep the link across restarts. Snowf
 
 Use file-backed H2 for Phase 1. Add each database change as a new numbered migration under `src/main/resources/sql/`.
 
+Creating the same destination with the same redirect status reuses its existing short code. A different redirect status gets its own code. Existing duplicates are consolidated under the oldest code and their saved click counts are combined.
+
 ## Next step
 
-Verify the creation and restart flow with the running application.
+Confirm whether old duplicate short codes need to keep redirecting after cleanup.
