@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shorten URL</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 5rem auto; padding: 0 1rem; color: #192331; }
+    form, section { display: grid; gap: 1rem; }
+    label { display: grid; gap: .4rem; }
+    input, select, button { font: inherit; padding: .7rem; }
+    button { background: #164e8a; color: white; border: 0; cursor: pointer; }
+    a { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Shorten URL</h1>
+  <form id="create-form">
+    <label>Destination URL <input id="destination" type="url" required placeholder="https://example.com/page"></label>
+    <label>Redirect type
+      <select id="redirect-status"><option value="302">Temporary (302)</option><option value="301">Permanent (301)</option></select>
+    </label>
+    <button type="submit">Create link</button>
+  </form>
+  <p id="message" role="status"></p>
+  <section id="result" hidden>
+    <a id="short-url" target="_blank" rel="noopener"></a>
+    <div>Saved clicks: <span id="click-count">0</span></div>
+    <button id="refresh" type="button">Refresh count</button>
+  </section>
+  <script>
+    const form = document.querySelector("#create-form");
+    const result = document.querySelector("#result");
+    const message = document.querySelector("#message");
+    let code;
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      message.textContent = "";
+      const response = await fetch("/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: document.querySelector("#destination").value,
+          redirectStatus: Number(document.querySelector("#redirect-status").value)
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        message.textContent = data.error || "Could not create link";
+        return;
+      }
+      code = data.code;
+      const link = document.querySelector("#short-url");
+      link.href = data.shortUrl;
+      link.textContent = data.shortUrl;
+      result.hidden = false;
+      await refreshCount();
+    });
+
+    async function refreshCount() {
+      const response = await fetch("/links/" + encodeURIComponent(code) + "/stats");
+      if (!response.ok) {
+        message.textContent = "Could not load count";
+        return;
+      }
+      document.querySelector("#click-count").textContent = (await response.json()).clickCount;
+    }
+
+    document.querySelector("#refresh").addEventListener("click", refreshCount);
+  </script>
+</body>
+</html>
