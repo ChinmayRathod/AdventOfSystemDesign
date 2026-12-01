@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shorten URL</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 5rem auto; padding: 0 1rem; color: #192331; }
+    form, section { display: grid; gap: 1rem; }
+    label { display: grid; gap: .4rem; }
+    input, select, button { font: inherit; padding: .7rem; }
+    button { background: #164e8a; color: white; border: 0; cursor: pointer; }
+    a { overflow-wrap: anywhere; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .7rem .3rem; border-bottom: 1px solid #d6dde5; text-align: left; }
+    th:last-child, td:last-child { text-align: right; }
+  </style>
+</head>
+<body>
+  <h1>Shorten URL</h1>
+  <form id="create-form">
+    <label>Destination URL <input id="destination" type="url" required placeholder="https://example.com/page"></label>
+    <label>Redirect type
+      <select id="redirect-status"><option value="302">Temporary (302)</option><option value="301">Permanent (301)</option></select>
+    </label>
+    <button type="submit">Create link</button>
+  </form>
+  <p id="message" role="status"></p>
+  <section id="result" hidden>
+    <a id="short-url" target="_blank" rel="noopener"></a>
+    <div>Link clicks: <span id="click-count">0</span></div>
+  </section>
+  <section aria-labelledby="popular-heading">
+    <h2 id="popular-heading">Most visited websites</h2>
+    <div>Total redirects: <strong id="total-redirects">0</strong></div>
+    <table>
+      <thead><tr><th>Website</th><th>Clicks</th></tr></thead>
+      <tbody id="popular-websites"></tbody>
+    </table>
+  </section>
+  <script>
+    const form = document.querySelector("#create-form");
+    const result = document.querySelector("#result");
+    const message = document.querySelector("#message");
+    let code;
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      message.textContent = "";
+      const response = await fetch("/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: document.querySelector("#destination").value,
+          redirectStatus: Number(document.querySelector("#redirect-status").value)
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        message.textContent = data.error || "Could not create link";
+        return;
+      }
+      code = data.code;
+      const link = document.querySelector("#short-url");
+      link.href = data.shortUrl;
+      link.textContent = data.shortUrl;
+      result.hidden = false;
+      await updateCounts();
+    });
+
+    async function updateCounts() {
+      try {
+        const summaryResponse = await fetch("/analytics/summary", { cache: "no-store" });
+        if (!summaryResponse.ok) throw new Error();
+        const summary = await summaryResponse.json();
+        document.querySelector("#total-redirects").textContent = summary.totalRedirects;
+        const rows = document.querySelector("#popular-websites");
+        rows.replaceChildren();
+        for (const website of summary.topDestinations) {
+          const row = document.createElement("tr");
+          const name = document.createElement("td");
+          const count = document.createElement("td");
+          name.textContent = website.destination;
+          count.textContent = website.clickCount;
+          row.append(name, count);
+          rows.append(row);
+        }
+        if (code) {
+          const response = await fetch("/links/" + encodeURIComponent(code) + "/stats", { cache: "no-store" });
+          if (!response.ok) throw new Error();
+          document.querySelector("#click-count").textContent = (await response.json()).clickCount;
+        }
+        message.textContent = "";
+      } catch {
+        message.textContent = "Counts are temporarily unavailable";
+      }
+    }
+
+    updateCounts();
+    setInterval(updateCounts, 2000);
+  </script>
+</body>
+</html>
